@@ -12,7 +12,8 @@ Run: `pnpm --filter @commenter/playground dev` (port 5173). Synthetic plain-text
 | `/?iframe=true&tabId=t1` | a bare tab document (path from sessionStorage, else own URL, else the list) |
 | `/order/sales-orders` | Activity shell (GT/GL): top URL = active tab path (`replaceState`), hidden panes `display:none`, nav marked `data-shell-nav` (use as `shellSelector`). Menu/Duplicate open the same screen in two panes. |
 | `/order/sales-orders?mode=pages` | list with numbered pagination (default is infinite scroll inside `.table-scroll`) |
-| `/order/sales-orders?n=1000` | change row count (default 200, page size 20) |
+| `/order/sales-orders?n=1000` | change row count (default 200, page size 20); `?n=1` is a one-row table |
+| `/order/sales-orders?flat=1` | one header row: the two "Qty" columns get the same label (`Qty`, `Qty#2`) |
 | `/orders/<uuid-or-number>` | detail: `/orders/11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa` (A), `/orders/22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb` (B); label+input layout table (no `<thead>`), lines table, `#portal` modal (role=dialog, h1, Esc / backdrop closes) |
 | `/orders/<id>/lines/<n>` | sibling-record screen (`/lines/3` to `/lines/4` via Prev/Next) |
 | `/?bench=1[&n=2000]` | T8: loads `/anchor.console.js`, resolve p50/p95 over a big table with a rAF spinner; shows a "build anchor first" message if the file is missing |
@@ -26,8 +27,17 @@ select (empty header, select-all), No. (row seq), Order No, 26 data columns, act
 - Sort: header sort button, arrow text changes (`↕ ▲ ▼`). Rows are replaced on sort/page/column change.
 - Columns menu: hide, move left/right, width +/-; also drag the header edge to resize.
 - Size column (`M 40x30`), 2-row header (Ordered/Shipped groups, each with "Qty"), truncated Memo cell (`data-tooltip-content` holds full text), Priority select and Note input per row, sparse `''`/`0`/`-` columns (Discount, Tax, Remark).
-- Data quirks: row 6 is identical to row 5 (same order no); row 70 is a twin of row 10 (only order no differs; page 4 vs page 1); row 150 shares vendor code + 15 more columns with row 30 (16 equal data columns).
+- Data quirks: row 6 is identical to row 5 (same order no); row 70 is a twin of row 10: 28 of 30 columns equal, only No. and Order No differ (page 4 vs page 1); row 150 equals row 30 on exactly 16 of the 26 data columns (vendor code first), Order No and the other 10 differ (page 8 vs page 2).
+- Search box: filters rows by order number (rows are replaced), e.g. down to one row.
 - "Change cell value": changes Status and Qty (Ordered) of row PO-00001.
 - Language button: toggles localStorage `i18nextLng` (en/ko), headers translate, `<html lang="en">` stays.
 - Side panel: closes on outside click via `document` capture `click` (stops propagation). Dropdown: closes on `document` `mousedown` outside; picking an item prints `picked: ...`.
 - `[role=grid]` div grid at the bottom.
+
+## E2E (Playwright)
+
+`pnpm --filter @commenter/playground e2e` (Playwright's own Chromium, 1440x900). The web server builds anchor + sdk, then
+serves the playground on `127.0.0.1:5188`. Each test has its own browser context, so the localStorage store starts empty.
+Specs in `e2e/`: `list` (pins after data/sort/page/column/language changes, edge-case rows), `isolation` (SDK vs ERP
+modal, side panel, dropdown, keyboard), `shells` (iframe and Activity shells), `detail` (record scope), `threads`
+(lifecycle, failures, second page, mentions), `d27-screens` (sign-off captures into `test-results/d27/`, Korean UI).

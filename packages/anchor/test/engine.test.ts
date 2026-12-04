@@ -65,9 +65,13 @@ describe('엔진: iframe 탭 셸', () => {
     // 다른 레코드의 record 범위 스레드는 이 문서에서 찾지 않는다
     expect(latest().get('other-record')).toEqual({ status: 'missing' })
     // 핀은 최상위 창 좌표: iframe 콘텐츠 원점 + 셀 사각형 + offset
+    // IO 첫 결과 전에는 핀이 없다(스크롤 영역 밖에 잠깐 그려지지 않도록)
+    expect(latest().get('here')!.pin).toBeNull()
     const fr = tab1.getBoundingClientRect()
     const r = td.getBoundingClientRect()
-    expect(latest().get('here')!.pin).toEqual({ x: fr.left + tab1.clientLeft + r.left, y: fr.top + tab1.clientTop + r.top })
+    await vi.waitFor(() =>
+      expect(latest().get('here')!.pin).toEqual({ x: fr.left + tab1.clientLeft + r.left, y: fr.top + tab1.clientTop + r.top }),
+    )
 
     // 탭 전환: 최상위 iframe style 변경 → 숨은 문서의 핀은 숨기고, 새로 보이는 문서의 화면 키를 알린다
     tab1.style.visibility = 'hidden'

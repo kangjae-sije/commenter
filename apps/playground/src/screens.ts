@@ -25,13 +25,16 @@ const T = {
   panel: { en: 'Side panel', ko: '사이드 패널' },
   dropdown: { en: 'Dropdown', ko: '드롭다운' },
   open: { en: 'Open', ko: '열기' },
+  search: { en: 'Search order no', ko: '주문번호 검색' },
 }
 const tt = (k: keyof typeof T) => label(T[k])
 
 function list(el: HTMLElement, q: URLSearchParams, nav: Nav): () => void {
   const pages = q.get('mode') === 'pages'
+  const flat = q.get('flat') === '1' // one header row: the two "Qty" columns get the same label
   const all = getRows(Number(q.get('n')) || 200)
   let sort: { key: string; dir: 1 | -1 } | null = null
+  let search = ''
   const cols = COLS.map((x) => ({ ...x, hidden: false, w: x.width }))
   type C = (typeof cols)[number]
   let page = 1
@@ -49,6 +52,7 @@ function list(el: HTMLElement, q: URLSearchParams, nav: Nav): () => void {
         <span class="dd"><button data-act="dd" data-testid="dd-btn"></button>
           <ul class="dd-menu" hidden><li>Alpha</li><li>Bravo</li><li>Charlie</li></ul></span>
         <span data-testid="dd-picked"></span>
+        <input type="search" data-testid="search">
       </div>
       <div class="colmenu" hidden></div>
       <div class="table-scroll"><table class="erp"><colgroup></colgroup><thead></thead><tbody></tbody></table></div>
@@ -65,10 +69,11 @@ function list(el: HTMLElement, q: URLSearchParams, nav: Nav): () => void {
   const ddMenu = $('.dd-menu')
 
   const sorted = () => {
-    if (!sort) return all
+    const rows = search ? all.filter((r) => r.orderNo.toLowerCase().includes(search)) : all
+    if (!sort) return rows
     const { key, dir } = sort
     const num = COLS.find((x) => x.key === key)?.num
-    return [...all].sort((a, b) => {
+    return [...rows].sort((a, b) => {
       const x = a[key] ?? '', y = b[key] ?? ''
       return dir * (num ? Number(x || 0) - Number(y || 0) : x.localeCompare(y))
     })
@@ -99,7 +104,7 @@ function list(el: HTMLElement, q: URLSearchParams, nav: Nav): () => void {
 
   const head = () => {
     const vis = cols.filter((x) => !x.hidden)
-    const grouped = vis.some((x) => x.group)
+    const grouped = !flat && vis.some((x) => x.group)
     const arrow = (x: C) => (sort?.key === x.key ? (sort.dir === 1 ? '▲' : '▼') : '↕')
     const inner = (x: C) =>
       x.kind === 'select' ? '<input type="checkbox" class="select-all" aria-label="select all">'
@@ -112,7 +117,7 @@ function list(el: HTMLElement, q: URLSearchParams, nav: Nav): () => void {
     let r2 = ''
     for (let i = 0; i < vis.length; ) {
       const x = vis[i]!
-      if (!x.group) { r1 += th(x, grouped ? ' rowspan="2"' : ''); i++; continue }
+      if (!x.group || !grouped) { r1 += th(x, grouped ? ' rowspan="2"' : ''); i++; continue }
       let j = i
       while (vis[j]?.group === x.group) { r2 += th(vis[j]!); j++ }
       r1 += `<th colspan="${j - i}" class="group">${label(GROUPS[x.group])}</th>`
@@ -124,7 +129,7 @@ function list(el: HTMLElement, q: URLSearchParams, nav: Nav): () => void {
   }
 
   const pager = () => {
-    const total = Math.ceil(all.length / PAGE)
+    const total = Math.max(1, Math.ceil(sorted().length / PAGE))
     const from = Math.max(1, Math.min(page - 4, total - 9))
     const nums = Array.from({ length: Math.min(10, total) }, (_, i) => from + i)
     $('.pager').innerHTML = pages
@@ -153,6 +158,8 @@ function list(el: HTMLElement, q: URLSearchParams, nav: Nav): () => void {
     el.querySelector('[data-act=change]')!.textContent = tt('change')
     el.querySelector('[data-act=panel]')!.textContent = tt('panel')
     el.querySelector('[data-act=dd]')!.textContent = tt('dropdown')
+    const box = el.querySelector<HTMLInputElement>('[data-testid=search]')!
+    box.placeholder = box.ariaLabel = tt('search')
   }
   const full = () => { i18n(); head(); renderBody(); pager(); colMenu(); grid() }
   full()
@@ -206,6 +213,15 @@ function list(el: HTMLElement, q: URLSearchParams, nav: Nav): () => void {
       case 'left': case 'right': swap(key!, act === 'left' ? -1 : 1); head(); renderBody(); colMenu(); break
       case 'wider': case 'narrower': { const x = cols.find((c2) => c2.key === key)!; x.w = Math.max(30, x.w + (act === 'wider' ? 30 : -30)); head(); break }
     }
+  })
+
+  // search: filters by order number, rows are replaced
+  el.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement
+    if (!t.matches('[data-testid=search]')) return
+    search = t.value.trim().toLowerCase()
+    shown = PAGE; page = 1; scroll.scrollTop = 0
+    renderBody(); pager()
   })
 
   // drag-resize

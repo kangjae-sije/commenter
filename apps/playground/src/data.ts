@@ -122,13 +122,17 @@ export function getRows(n: number): Row[] {
   const at = (i: number) => out[i - 1]
   // identical rows: row 6 == row 5 (including order number)
   if (n >= 6) out[5] = { ...at(5)!, id: '6' }
-  // twin: row 70 == row 10 except order number (different page)
+  // twin: row 70 == row 10 except order number (different page): 28 of 30 columns equal (No. and Order No differ)
   if (n >= 70) out[69] = { ...at(10)!, id: '70', orderNo: 'PO-00070' }
-  // same vendor: row 150 shares 16 data columns with row 30 (order number differs)
+  // same vendor: row 150 equals row 30 on exactly 16 of the 26 data columns (vendor code first); order number and
+  // the other 10 data columns differ. Those 10 come from the first generated row whose values all differ from row 30's.
   if (n >= 150) {
     const src = at(30)!
-    const keys = COLS.filter((x) => !x.kind && x.key !== 'orderNo').slice(0, 16).map((x) => x.key)
-    out[149] = { ...at(150)!, ...Object.fromEntries(keys.map((k) => [k, src[k] ?? ''])) }
+    const data = COLS.slice(3, -1).map((x) => x.key) // the 26 data columns between Order No and actions
+    const rest = data.slice(16)
+    let alt = at(150)!
+    for (let s = 1; rest.some((k) => alt[k] === src[k]); s++) alt = gen(150 + s * 1000)
+    out[149] = { ...alt, id: '150', orderNo: 'PO-00150', ...Object.fromEntries(data.slice(0, 16).map((k) => [k, src[k] ?? ''])) }
   }
   rows = out
   cache.set(n, rows)

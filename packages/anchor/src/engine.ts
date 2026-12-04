@@ -349,7 +349,8 @@ export function createAnchorEngine(options: EngineOptions): AnchorEngine {
   function place(t: TrackedThread, r: Resolution, doc: Document | undefined): Resolution {
     if (!r.element || !top) return { status: r.status }
     const d = doc && docs.get(doc)
-    const shown = !!d?.visible && r.element.isConnected && intersecting.get(r.element) !== false
+    // IO 첫 결과 전에는 그리지 않는다: 스크롤 영역 밖 ERP 내용 위에 핀이 잠깐 보이는 것을 막는다
+    const shown = !!d?.visible && r.element.isConnected && intersecting.get(r.element) === true
     return { status: r.status, element: r.element, pin: shown ? pinOf(r.element, t.anchor.offset, top.win) : null }
   }
 
