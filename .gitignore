@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.turbo/
+*.tsbuildinfo
+.vitest-attachments/
+test-results/
+playwright-report/
+__screenshots__/
+
+# oh-my-claudecode
+.omc
+
+# gstack
+.gstack
