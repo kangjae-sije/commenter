@@ -1,22 +1,37 @@
 {
-  "name": "@commenter/sdk",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@sijecorp/commenter",
+  "version": "0.1.0",
+  "description": "Comment SDK for client ERP screens: one script tag, global Commenter.init(options)",
+  "license": "UNLICENSED",
   "type": "module",
-  "exports": { ".": "./src/main.tsx" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kangjae-sije/commenter.git",
+    "directory": "packages/sdk"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./dist/commenter.js"
+  },
+  "unpkg": "dist/commenter.js",
+  "jsdelivr": "dist/commenter.js",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "build": "vite build"
   },
-  "dependencies": {
+  "devDependencies": {
     "@commenter/anchor": "workspace:*",
     "@commenter/contracts": "workspace:*",
-    "preact": "^11.2.0"
-  },
-  "devDependencies": {
     "@vitest/browser-playwright": "5.1.2",
     "playwright": "1.65.2",
+    "preact": "^11.2.0",
     "vite": "^8.4.1",
     "vitest": "5.1.2"
   }

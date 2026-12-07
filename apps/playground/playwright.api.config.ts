@@ -18,7 +18,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: `pnpm --filter @commenter/anchor --filter @commenter/sdk run build && pnpm exec vite --host 127.0.0.1 --port ${PORTS.playground} --strictPort`,
+    command: `pnpm --filter @commenter/anchor --filter @sijecorp/commenter run build && pnpm exec vite --host 127.0.0.1 --port ${PORTS.playground} --strictPort`,
     url: `${ORIGIN}/commenter.js`,
     reuseExistingServer: false,
     timeout: 120_000,

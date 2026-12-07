@@ -1,16 +1,84 @@
-# @commenter/sdk
+# @sijecorp/commenter
 
 Browser SDK: Preact + Shadow DOM, one IIFE `dist/commenter.js`, global `Commenter.init(options)` (`InitOptions` from contracts).
-Build `pnpm --filter @commenter/sdk build`, test `pnpm --filter @commenter/sdk test` (Vitest browser mode, Chromium).
+Build `pnpm --filter @sijecorp/commenter build`, test `pnpm --filter @sijecorp/commenter test` (Vitest browser mode, Chromium).
+
+Pre-1.0: versions stay `0.x` until the pilot is over, and a `0.x` minor may break things. The dev alias is therefore `@0`; it
+becomes `@1` with 1.0. Releases: [RELEASING.md](../../RELEASING.md).
+
+## Install
+
+Only in the client's `index.html`. The API accepts requests only from origins registered for the project.
+
+dev, test and demo hosts: the major alias (new releases arrive without touching `index.html`; the alias cache can lag a week):
+
+```html
+<script
+  src="https://cdn.jsdelivr.net/npm/@sijecorp/commenter@0/dist/commenter.js"
+  async
+  onload="Commenter.init({ project: 'f', tokenKey: 'accessToken' })"
+></script>
+```
+
+Production hosts: exact version + SRI, so a changed file is refused by the browser and nothing new arrives until `index.html`
+changes. Every GitHub release carries this snippet with its `integrity` filled in:
+
+```html
+<script
+  src="https://cdn.jsdelivr.net/npm/@sijecorp/commenter@0.1.0/dist/commenter.js"
+  integrity="sha384-…"
+  crossorigin="anonymous"
+  async
+  onload="Commenter.init({ project: 'f', tokenKey: 'accessToken' })"
+></script>
+```
+
+The client's `index.html` decides which hosts load it, with a hostname condition. One tag for every host:
+
+```html
+<script>
+  (function () {
+    var host = location.hostname
+    var prod = host === 'erp.example.com'
+    if (!prod && !/^(dev|test|demo)\.erp\.example\.com$/.test(host)) return // any other host: no SDK
+    var s = document.createElement('script')
+    s.src = 'https://cdn.jsdelivr.net/npm/@sijecorp/commenter@' + (prod ? '0.1.0' : '0') + '/dist/commenter.js'
+    if (prod) {
+      s.integrity = 'sha384-…' // from the GitHub release of that version
+      s.crossOrigin = 'anonymous'
+    }
+    s.async = true
+    s.onload = function () {
+      Commenter.init({ project: 'f', tokenKey: 'accessToken' })
+    }
+    document.head.appendChild(s)
+  })()
+</script>
+```
+
+In an iframe tab shell (F) the same tag also runs in every tab document; those instances stay idle while a same-origin top
+document exists, whatever the load order.
+
+### `init` options
+
+| Option | Required | Default | Meaning |
+|---|---|---|---|
+| `project` | yes | | project key registered in the API (e.g. `'f'`) |
+| `tokenKey` | yes | | localStorage key that holds the ERP access token |
+| `apiUrl` | no | production API URL baked in at build time (`COMMENTER_API_URL`) | `'memory'` = in-memory store (playground, E2E). A build without `COMMENTER_API_URL` has no default: `init` without `apiUrl` logs a console error and shows nothing |
+| `keepQuery` | no | `['tab','view','category','tabStatus']` | query keys that stay part of the screen key |
+| `shellSelector` | no | none | CSS selector of the shell (menu, tab bar). Comments on targets inside it get screen key `/` and show on every screen. GT: `'[data-shell-nav]'` |
+| `langKey` | no | `'i18nextLng'` | localStorage key with the current language; `document.documentElement.lang` when empty |
 
 ## Modes
 
-`init({ apiUrl })` picks the data source once at start:
+`init({ apiUrl })` picks the data source once at start (`src/mode.ts`):
 
 | `apiUrl` | Store | Auth | Live updates |
 |---|---|---|---|
-| set | `src/api-store.ts`: fetch to `<apiUrl>/v1` | `src/auth.ts` (T4, below) | SSE over a fetch stream (`src/sse.ts`) |
-| absent | `src/memory-store.ts`: localStorage, W2 playground/E2E | `commenter:mem:user` (below) | `storage` events between tabs |
+| a URL, or absent with a baked default | `src/api-store.ts`: fetch to `<apiUrl>/v1` | `src/auth.ts` (T4, below) | SSE over a fetch stream (`src/sse.ts`) |
+| `'memory'` | `src/memory-store.ts`: localStorage, W2 playground/E2E | `commenter:mem:user` (below) | `storage` events between tabs |
+| absent, no baked default | none: console error, no UI | | |
 
 Both implement `Store` (`src/store.ts`, one method per `/v1` endpoint, contracts types). Failures are `StoreError(status)`, `0` =
 network; the composer keeps the draft and shows "retry" (same `clientOpId`) for any failure.
@@ -32,7 +100,7 @@ network; the composer keeps the draft and shows "retry" (same `clientOpId`) for 
   Reconnect with backoff 1 s doubling to 30 s, ±20% jitter, reset after a successful connect. Each reconnect re-queries the
   visible screen contexts and the unread count (no `Last-Event-ID`) and uses the current (re-exchanged) token.
 
-### Memory mode (no `apiUrl`)
+### Memory mode (`apiUrl: 'memory'`)
 
 localStorage keys (playground / E2E):
 

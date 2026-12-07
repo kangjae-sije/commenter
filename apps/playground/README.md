@@ -18,7 +18,7 @@ Run: `pnpm --filter @commenter/playground dev` (port 5173). Synthetic plain-text
 | `/orders/<id>/lines/<n>` | sibling-record screen (`/lines/3` to `/lines/4` via Prev/Next) |
 | `/?bench=1[&n=2000]` | T8: loads `/anchor.console.js`, resolve p50/p95 over a big table with a rAF spinner; shows a "build anchor first" message if the file is missing |
 | any URL + `sdk=0` | do not load `/commenter.js` |
-| any URL + `apiUrl=<origin>` | SDK uses the real API (`init({ apiUrl })`) with the ERP token in `localStorage.accessToken`; without it the SDK uses its in-memory store |
+| any URL + `apiUrl=<origin>` | SDK uses the real API (`init({ apiUrl })`) with the ERP token in `localStorage.accessToken`; without it the loader passes `apiUrl: 'memory'` (in-memory store) |
 
 `/anchor.console.js` and `/commenter.js` are served read-only from `packages/anchor/dist/anchor.console.js` and `packages/sdk/dist/commenter.js` (404 until built; dev/preview only).
 
@@ -47,3 +47,8 @@ modal, side panel, dropdown, keyboard), `shells` (iframe and Activity shells), `
 (`pnpm --filter @commenter/api db:up`). Global setup builds the API, starts a test IAM (JWKS, key pair per run, `:3292`) and a
 fake Slack webhook (`:3293`), resets and seeds `commenter_pw_test` (`E2E_DATABASE_URL`, must end in `_test`) with the API's
 admin script, then starts the API on `:3291`; the playground runs on `:5189`. One worker; each test starts with no threads.
+
+`pnpm --filter @commenter/playground e2e:perf` (`e2e/perf.spec.ts`): the design's performance target, one full engine pass
+p95 ≤ 50ms at 4x CPU slowdown (`PERF_CPU_RATE`), for 150 cell threads over 500×30 and 50 element threads over 2,000
+buttons (also at `/?bench=1&mode=cell|element`). Machine load moves these numbers, so it is not part of `e2e` or CI; run it on a
+quiet machine before a release that touches `packages/anchor`.

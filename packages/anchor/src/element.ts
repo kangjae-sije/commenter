@@ -1,6 +1,6 @@
 import { ANCHOR_LIMITS } from '@commenter/contracts/limits'
 import type { ElementSig } from '@commenter/contracts'
-import { clip, DIALOG, inGrid, landmarkOf, lcsRatio, norm, similarity, textOf } from './dom.ts'
+import { clip, DIALOG, inGrid, landmarkOf, lcsRatio, norm, prep, similarity, similarityOf, textOf, type Prepped } from './dom.ts'
 import { dataCellOf, headerText } from './table.ts'
 
 const ATTRS = ['type', 'name', 'placeholder', 'href'] as const
@@ -80,7 +80,8 @@ function siblingIndex(el: Element): number {
 // 열 헤더는 열 키와 같은 규칙으로 읽어 정렬 화살표가 바뀌어도 같은 텍스트다
 const textSignal = (el: Element): string => clip(el.matches('th, [role=columnheader]') ? headerText(el) : norm(el.textContent))
 
-export function elementSig(el: Element, container: Element | null): ElementSig {
+/** landmarks: 다시 찾기 1회 동안 제목 탐색 결과를 같이 쓰는 메모(landmarkOf). */
+export function elementSig(el: Element, container: Element | null, landmarks?: Map<Element, string | undefined>): ElementSig {
   const sig: ElementSig = { tag: el.tagName.toLowerCase(), attrs: attrsOf(el), path: pathOf(el, container), sibling: siblingIndex(el) }
   const role = el.getAttribute('role')
   if (role) sig.role = clip(role, 40)
@@ -92,55 +93,92 @@ export function elementSig(el: Element, container: Element | null): ElementSig {
   if (label) sig.label = label
   const id = stableId(el)
   if (id) sig.id = id
-  const landmark = landmarkOf(el)
+  const landmark = landmarkOf(el, landmarks)
   if (landmark) sig.landmark = landmark
   return sig
 }
 
-/** 1단계 후보 특징. 다시 찾기 1회마다 tag별로 한 번만 뽑아 모든 스레드가 같이 쓴다. */
-export type Candidate = { el: Element; role: string; id: string; aria: string; attrs: Attrs; text: string }
+/**
+ * 1단계 후보 특징. 다시 찾기 1회마다 tag별로 한 번만 뽑아 모든 스레드가 같이 쓴다.
+ * dialog는 범위 판정용, visible·sig는 2단계에 처음 오를 때 한 번 구해 같은 패스의 다른 스레드가 다시 쓴다.
+ */
+export type Candidate = {
+  el: Element
+  role: string
+  id: string
+  aria: string
+  attrs: Attrs
+  text: string
+  textP: Prepped
+  dialog: Element | null
+  visible?: boolean
+  sig?: ElementSig
+}
+
+/** 요소를 담은 대화상자(el.closest(DIALOG))로 판정하는 범위. */
+export type InScope = (dialog: Element | null) => boolean
 
 export function candidatesOf(doc: Document, tag: string, ignoreSelector?: string): Candidate[] {
   return Array.from(doc.getElementsByTagName(tag))
     .filter((el) => !dataCellOf(el) && !inGrid(el) && !(ignoreSelector && el.closest(ignoreSelector)))
-    .map((el) => ({
-      el,
-      role: el.getAttribute('role') ?? '',
-      id: el.id,
-      aria: norm(el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('alt')),
-      attrs: attrsOf(el),
-      text: textSignal(el),
-    }))
+    .map((el) => {
+      const text = textSignal(el)
+      return {
+        el,
+        role: el.getAttribute('role') ?? '',
+        id: el.id,
+        aria: norm(el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('alt')),
+        attrs: attrsOf(el),
+        text,
+        textP: prep(text),
+        dialog: el.closest(DIALOG),
+      }
+    })
 }
 
-function attrsSimilarity(stored: Attrs, current: Attrs): number {
-  const keys = ATTRS.filter((k) => stored[k] != null)
-  return keys.reduce((sum, k) => sum + similarity(stored[k]!, current[k] ?? ''), 0) / keys.length
+/** keys: stored에 있는 속성(스레드마다 한 번 구한다). */
+function attrsSimilarity(stored: Attrs, current: Attrs, keys: readonly (typeof ATTRS)[number][]): number {
+  let sum = 0
+  for (const k of keys) sum += similarity(stored[k]!, current[k] ?? '')
+  return sum / keys.length
 }
 
 type Scored = { el: Element; score: number }
 
-export function matchElement(sig: ElementSig, candidates: Candidate[], inScope: (el: Element) => boolean): { status: 'found' | 'ambiguous' | 'missing'; element?: Element } {
+export function matchElement(
+  sig: ElementSig,
+  candidates: Candidate[],
+  inScope: InScope,
+  landmarks?: Map<Element, string | undefined>,
+): { status: 'found' | 'ambiguous' | 'missing'; element?: Element } {
   const hasAttrs = Object.keys(sig.attrs).length > 0
-  const stage1: Scored[] = []
+  const attrKeys = ATTRS.filter((k) => sig.attrs[k] != null)
+  const textP = sig.text ? prep(sig.text) : undefined
+  // 1단계 통과 후보와 점수(같은 순서). 후보마다 객체를 만들지 않는다
+  const passed: Candidate[] = []
+  const stage1: number[] = []
   for (const c of candidates) {
     if (sig.role && c.role !== sig.role) continue
-    if (!inScope(c.el)) continue
+    if (!inScope(c.dialog)) continue
     let s = 0
     if (sig.id) s += WEIGHTS.id * similarity(sig.id, c.id)
     if (sig.name) s += WEIGHTS.name * similarity(sig.name, c.aria)
-    if (hasAttrs) s += WEIGHTS.attrs * attrsSimilarity(sig.attrs, c.attrs)
-    if (sig.text) s += WEIGHTS.text * similarity(sig.text, c.text)
-    stage1.push({ el: c.el, score: s })
+    if (hasAttrs) s += WEIGHTS.attrs * attrsSimilarity(sig.attrs, c.attrs, attrKeys)
+    if (textP) s += WEIGHTS.text * similarityOf(textP, c.textP)
+    passed.push(c)
+    stage1.push(s)
   }
-  stage1.sort((a, b) => b.score - a.score)
 
   const scored: Scored[] = []
-  // 상위 20개, 경계에서 같은 점수인 후보까지(문서 순서로 잘리지 않게)
-  const cut = stage1[STAGE1_KEEP - 1]?.score ?? -Infinity
-  for (const { el } of stage1.filter((c, i) => i < STAGE1_KEEP || c.score === cut)) {
-    if (!el.checkVisibility()) continue
-    const current = elementSig(el, el.closest(DIALOG))
+  // 상위 20개, 경계에서 같은 점수인 후보까지(문서 순서로 잘리지 않게) = 20등 점수 이상 전부. 후보 수천 개를 객체로
+  // 정렬하지 않고 점수만 정렬해 경계를 구한다. 2단계를 도는 순서는 결과와 무관하다(1등이 동점이면 어차피 ambiguous)
+  const scores = Float64Array.from(stage1).sort()
+  const cut = scores.length >= STAGE1_KEEP ? scores[scores.length - STAGE1_KEEP]! : -Infinity
+  for (let i = 0; i < passed.length; i++) {
+    const c = passed[i]!
+    if (stage1[i]! < cut || !(c.visible ??= c.el.checkVisibility())) continue
+    const el = c.el
+    const current = (c.sig ??= elementSig(el, c.dialog, landmarks))
     let sum = 0
     let total = 0
     const add = (w: number, sim: number): void => {
@@ -148,10 +186,10 @@ export function matchElement(sig: ElementSig, candidates: Candidate[], inScope: 
       total += w
     }
     if (sig.name) add(WEIGHTS.name, similarity(sig.name, current.name ?? ''))
-    if (sig.text) add(WEIGHTS.text, similarity(sig.text, current.text ?? ''))
+    if (textP) add(WEIGHTS.text, similarityOf(textP, c.textP)) // current.text는 비었을 때만 undefined인 c.text
     if (sig.label) add(WEIGHTS.label, similarity(sig.label, current.label ?? ''))
     if (sig.id) add(WEIGHTS.id, similarity(sig.id, el.id))
-    if (hasAttrs) add(WEIGHTS.attrs, attrsSimilarity(sig.attrs, current.attrs))
+    if (hasAttrs) add(WEIGHTS.attrs, attrsSimilarity(sig.attrs, current.attrs, attrKeys))
     if (sig.landmark) add(WEIGHTS.landmark, similarity(sig.landmark, current.landmark ?? ''))
     add(WEIGHTS.path, lcsRatio(sig.path, current.path))
     add(WEIGHTS.sibling, sig.sibling === current.sibling ? 1 : 0)

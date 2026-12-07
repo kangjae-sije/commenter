@@ -20,7 +20,7 @@ export type ThreadItem = Thread
 export type ListFilter = { status?: 'open' | 'resolved'; mine?: boolean; cursor?: string }
 
 /**
- * API 표(/v1)를 그대로 옮긴 데이터 경계. apiUrl이 없으면 메모리 구현(memory-store), 있으면 fetch 구현(api-store).
+ * API 표(/v1)를 그대로 옮긴 데이터 경계. apiUrl이 'memory'면 메모리 구현(memory-store), 아니면 fetch 구현(api-store).
  * 실패는 StoreError(status 0 = 네트워크)로 던진다.
  */
 export interface Store {

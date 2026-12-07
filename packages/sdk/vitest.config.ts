@@ -6,6 +6,8 @@ import viteConfig from './vite.config.ts'
 export default mergeConfig(
   viteConfig,
   defineConfig({
+    // 테스트는 빌드에 구운 기본 주소 대신 전역 값을 읽는다: vi.stubGlobal('__COMMENTER_API_URL__', url)로 바꾼다
+    define: { __COMMENTER_API_URL__: 'globalThis.__COMMENTER_API_URL__' },
     test: {
       include: ['test/**/*.test.{ts,tsx}'],
       browser: {

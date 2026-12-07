@@ -8,7 +8,8 @@
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json",
     "e2e": "playwright test",
-    "e2e:api": "playwright test -c playwright.api.config.ts"
+    "e2e:api": "playwright test -c playwright.api.config.ts",
+    "e2e:perf": "PERF=1 playwright test perf.spec.ts --workers=1"
   },
   "dependencies": {
     "@commenter/anchor": "workspace:*"

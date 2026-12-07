@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.env
+.git
+.omc
+.gstack
+.turbo
+apps/playground
+packages/sdk
+docs

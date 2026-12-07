@@ -9,6 +9,7 @@ import { AuthService } from './auth/auth.service.ts'
 import { Config } from './config.ts'
 import { EventBus, RxjsEventBus } from './events/event-bus.ts'
 import { EventsController } from './events/events.controller.ts'
+import { HealthController } from './health.controller.ts'
 import { PUBLIC, type AuthedRequest } from './http.ts'
 import { PrismaService } from './prisma.service.ts'
 import { RetentionService } from './retention.service.ts'
@@ -58,7 +59,7 @@ export class AppModule {
         }),
         ScheduleModule.forRoot(),
       ],
-      controllers: [AuthController, ThreadsController, EventsController],
+      controllers: [AuthController, ThreadsController, EventsController, HealthController],
       providers: [
         { provide: Config, useValue: config },
         { provide: EventBus, useClass: RxjsEventBus },

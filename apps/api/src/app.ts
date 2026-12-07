@@ -13,7 +13,7 @@ export async function createApp(config: Config, logger: LogLevel[] | false = ['l
   app.disable('x-powered-by')
   app.set('trust proxy', config.trustProxyHops)
   app.useBodyParser('json', { limit: '64kb' })
-  app.setGlobalPrefix('v1')
+  app.setGlobalPrefix('v1', { exclude: ['healthz'] })
 
   // CORS는 ProjectOrigin에 등록된 origin만. DB 조회 결과를 1분 캐시한다.
   const prisma = app.get(PrismaService)

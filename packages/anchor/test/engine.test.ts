@@ -438,6 +438,40 @@ describe('엔진: 리뷰 보강', () => {
   })
 })
 
+describe('엔진: 패스 캐시', () => {
+  it('표 목록·행 색인·후보 보임·특징·제목 캐시는 변경 처리마다 새 DOM으로 다시 만든다', async () => {
+    const section = (h: string) => `<section><h2>${h}</h2><button type="button">승인</button></section>`
+    const top = await frame('/orders', `<h1>주문</h1>${tableHtml(H, ROWS)}${section('결재')}${section('배송')}`)
+    const doc = top.contentDocument!
+    const { engine, latest } = setup()
+    engine.attach(top.contentWindow!)
+    const buttons = doc.querySelectorAll('button')
+    engine.track([
+      { id: 'cell', anchor: captureOk(engine, { kind: 'cell', element: cellAt(doc.querySelector('table')!, 0, 3), doc }).anchor },
+      { id: 'el', anchor: captureOk(engine, { kind: 'element', element: buttons[1]!, doc }).anchor },
+    ])
+    expect(latest().get('cell')!.status).toBe('found')
+    expect(latest().get('el')!.element).toBe(buttons[1])
+
+    // 표를 새 요소로 바꾸면 새 표에서 찾는다(표 목록·표 모델)
+    const fresh = doc.querySelector('table')!.cloneNode(true) as HTMLTableElement
+    doc.querySelector('table')!.replaceWith(fresh)
+    await vi.waitFor(() => expect(latest().get('cell')).toMatchObject({ status: 'found', element: cellAt(fresh, 0, 3) }))
+    // 그 행의 주문번호를 제자리에서 고치면 pending(행 색인)
+    cellAt(fresh, 0, 0).firstChild!.nodeValue = 'SO-9999'
+    await vi.waitFor(() => expect(latest().get('cell')).toEqual({ status: 'pending' }))
+
+    // 제목을 서로 바꾸면 다른 버튼(제목 메모·후보 특징)
+    const hs = doc.querySelectorAll('h2')
+    hs[0]!.firstChild!.nodeValue = '배송'
+    hs[1]!.firstChild!.nodeValue = '결재'
+    await vi.waitFor(() => expect(latest().get('el')!.element).toBe(buttons[0]))
+    // 그 버튼을 숨기면 남은 버튼(후보 보임)
+    buttons[0]!.style.display = 'none'
+    await vi.waitFor(() => expect(latest().get('el')!.element).toBe(buttons[1]))
+  })
+})
+
 describe('엔진: 숨긴 식별자 열(D29)', () => {
   it('실행 중 주문번호 열을 숨기면 핀을 거두고(pending), 다시 보이면 핀이 돌아온다', async () => {
     // 쌍둥이 주문(SO-50002)이 같은 거래처 코드를 공유한다. 주문번호 없이 거래처 코드로만 거르면 ambiguous가 된다

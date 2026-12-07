@@ -1,6 +1,5 @@
 import type { InitOptions } from '@commenter/contracts'
-import { startApi } from './auth.ts'
-import { start } from './sdk.tsx'
+import { pickMode } from './mode.ts'
 
 let started = false
 
@@ -14,13 +13,13 @@ function isTop(): boolean {
   }
 }
 
-/** `Commenter.init({ project, tokenKey, ... })`. apiUrl이 있으면 API 모드, 없으면 메모리 저장소. 예외는 ERP로 새지 않는다. */
+/** `Commenter.init({ project, tokenKey, ... })`. 저장소는 pickMode(mode.ts)가 고른다. 예외는 ERP로 새지 않는다. */
 export function init(options: InitOptions): void {
   try {
     if (started || !isTop()) return
+    const run = pickMode(options)
+    if (!run) return
     started = true
-    const { apiUrl } = options
-    const run = (): void => void (apiUrl ? startApi({ ...options, apiUrl }) : start(options))
     if (document.body) run()
     else document.addEventListener('DOMContentLoaded', run, { once: true })
   } catch (error) {

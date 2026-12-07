@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # docker-compose.yml과 같은 계정·포트(54329): 테스트 기본 주소를 그대로 쓴다
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: commenter
+          POSTGRES_PASSWORD: commenter
+          POSTGRES_DB: commenter
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U commenter -d commenter"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://commenter:commenter@127.0.0.1:54329/commenter_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # SDK·anchor 단위 테스트(Vitest 브라우저 모드)와 Playwright E2E가 같이 쓴다(playwright 1.65.2)
+      - name: Install Playwright Chromium
+        run: pnpm --filter @commenter/playground exec playwright install --with-deps chromium
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: API e2e (Postgres 17)
+        run: pnpm --filter @commenter/api test:e2e
+      - run: pnpm -r build
+      - name: SDK bundle size (gzip, limit 60 KB)
+        run: |
+          size=$(gzip -9 -c packages/sdk/dist/commenter.js | wc -c)
+          echo "dist/commenter.js gzip: $size bytes (limit 61440)"
+          if [ "$size" -gt 61440 ]; then echo "::error::SDK bundle is $size bytes gzip, over 60 KB"; exit 1; fi
+      - name: E2E, in-memory store (W2)
+        run: pnpm --filter @commenter/playground e2e
+      - name: E2E, real API (W3)
+        run: pnpm --filter @commenter/playground e2e:api

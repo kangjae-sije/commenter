@@ -20,6 +20,8 @@ export type TableModel = {
   distinct(key: string): number
   /** 값의 HMAC. 정보 없는 값이면 null. */
   hash(row: HTMLTableRowElement, key: string): string | null
+  /** hash(row, key) === h인 보이는 행, 표 순서. 열마다 한 번 색인을 만들어 모든 스레드가 같이 쓴다. */
+  rowsWith(key: string, h: string): HTMLTableRowElement[]
 }
 
 const ARROWS = /[▲▼△▽↑↓]/g
@@ -90,7 +92,7 @@ function headerColumns(table: HTMLTableElement): Column[] {
  */
 export function readCell(cell: Element): string {
   const text = textOf(cell, 'select, textarea, script, style')
-  const tip = cell.matches('[data-tooltip-content]') ? cell : cell.querySelector('[data-tooltip-content]')
+  const tip = cell.hasAttribute('data-tooltip-content') ? cell : cell.firstElementChild && cell.querySelector('[data-tooltip-content]')
   const tipText = norm(tip?.getAttribute('data-tooltip-content'))
   if (tipText && (tip === cell || (text && norm(tip!.textContent) === text))) return tipText
   if (text) return text
@@ -123,7 +125,9 @@ export function tableModel(table: HTMLTableElement, hasher: Hasher): TableModel 
     bodyGrid ??= new Map(
       Array.from(table.tBodies).flatMap((b) => {
         const trs = Array.from(b.rows)
-        const grid = spanGrid(trs)
+        // 병합 속성이 없으면 격자 = 각 행의 셀(큰 표에서 셀마다 colSpan·rowSpan을 읽지 않는다)
+        const merged = b.querySelector('td[rowspan], td[colspan], th[rowspan], th[colspan]')
+        const grid = merged ? spanGrid(trs) : trs.map((tr) => Array.from(tr.cells))
         return trs.map((tr, i) => [tr, grid[i]!] as const)
       }),
     )
@@ -137,6 +141,12 @@ export function tableModel(table: HTMLTableElement, hasher: Hasher): TableModel 
     return v
   }
   const columnValues = (col: Column): string[] => rows.map((r) => value(r, col))
+  const hash = (row: HTMLTableRowElement, key: string): string | null => {
+    const col = byKey.get(key)
+    const v = col ? value(row, col) : ''
+    return isBlank(v) ? null : hasher(key, v)
+  }
+  const index = new Map<string, Map<string, HTMLTableRowElement[]>>()
 
   return {
     table,
@@ -171,10 +181,17 @@ export function tableModel(table: HTMLTableElement, hasher: Hasher): TableModel 
       if (n === undefined) distinct.set(key, (n = new Set(columnValues(col)).size))
       return n
     },
-    hash(row, key) {
-      const col = byKey.get(key)
-      const v = col ? value(row, col) : ''
-      return isBlank(v) ? null : hasher(key, v)
+    hash,
+    rowsWith(key, h) {
+      let idx = index.get(key)
+      if (!idx) {
+        index.set(key, (idx = new Map()))
+        for (const r of rows) {
+          const v = hash(r, key)
+          if (v !== null) idx.get(v)?.push(r) ?? idx.set(v, [r])
+        }
+      }
+      return idx.get(h) ?? []
     },
   }
 }

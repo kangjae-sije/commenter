@@ -7,6 +7,9 @@
       ],
       "outputs": [
         "dist/**"
+      ],
+      "env": [
+        "COMMENTER_API_URL"
       ]
     },
     "typecheck": {},

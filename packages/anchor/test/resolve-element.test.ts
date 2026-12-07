@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { capture } from '../src/capture.ts'
+import { landmarkOf, similarity } from '../src/dom.ts'
 import { resolve } from '../src/resolve.ts'
 import { cap, mount, opts } from './helpers.ts'
 
@@ -105,5 +106,32 @@ describe('element 판정 기준(리뷰 보강)', () => {
     // 1단계 점수가 같은 숨은 버튼 21개가 문서 순서로 앞에 온다
     btn.insertAdjacentHTML('beforebegin', '<button style="display:none">편집</button>'.repeat(21))
     expect(resolve(anchor, document, opts)).toMatchObject({ status: 'found', element: btn })
+  })
+})
+
+describe('다시 찾기 1회 캐시', () => {
+  it('제목 탐색 메모는 메모 없이 찾은 결과와 같다(어느 순서로 채워도)', () => {
+    const root = mount(`<h1>주문</h1>
+      <section><h2>결재</h2><button>a</button><div><button>b</button><button>c</button></div><button>d</button></section>
+      <div><div><span><h3>배송</h3></span></div><button>e</button><p>설명</p><button>f</button></div>
+      <section><button>g</button><legend>비고</legend><button>h</button><h4></h4><button>i</button></section>`)
+    const all = Array.from(root.querySelectorAll('*'))
+    const expected = new Map(all.map((el) => [el, landmarkOf(el)]))
+    expect(new Set(expected.values()).size).toBeGreaterThan(3)
+    for (const order of [all, [...all].reverse()]) {
+      const memo = new Map<Element, string | undefined>()
+      for (const el of order) expect(landmarkOf(el, memo)).toBe(expected.get(el))
+    }
+  })
+
+  it('similarity: 정규화 후 같으면 1, 포함이면 0.7, 아니면 토큰 Jaccard, 한쪽만 비면 0(정규화 메모를 거쳐도 같다)', () => {
+    for (let i = 0; i < 2; i++) {
+      expect(similarity('Save  Order', ' save order')).toBe(1)
+      expect(similarity('', '')).toBe(1)
+      expect(similarity('저장', '')).toBe(0)
+      expect(similarity('주문 저장', '저장')).toBe(0.7)
+      expect(similarity('open po-00020', 'print po-00020')).toBeCloseTo(1 / 3)
+      expect(similarity('a b c', 'c d')).toBe(0.25)
+    }
   })
 })

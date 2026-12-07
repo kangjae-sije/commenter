@@ -12,6 +12,7 @@
     "lint": "turbo run lint"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.1.0",
     "turbo": "^2.11.13",
     "typescript": "^7.0.2"
   }
