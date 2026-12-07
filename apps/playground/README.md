@@ -18,6 +18,7 @@ Run: `pnpm --filter @commenter/playground dev` (port 5173). Synthetic plain-text
 | `/orders/<id>/lines/<n>` | sibling-record screen (`/lines/3` to `/lines/4` via Prev/Next) |
 | `/?bench=1[&n=2000]` | T8: loads `/anchor.console.js`, resolve p50/p95 over a big table with a rAF spinner; shows a "build anchor first" message if the file is missing |
 | any URL + `sdk=0` | do not load `/commenter.js` |
+| any URL + `apiUrl=<origin>` | SDK uses the real API (`init({ apiUrl })`) with the ERP token in `localStorage.accessToken`; without it the SDK uses its in-memory store |
 
 `/anchor.console.js` and `/commenter.js` are served read-only from `packages/anchor/dist/anchor.console.js` and `packages/sdk/dist/commenter.js` (404 until built; dev/preview only).
 
@@ -41,3 +42,8 @@ serves the playground on `127.0.0.1:5188`. Each test has its own browser context
 Specs in `e2e/`: `list` (pins after data/sort/page/column/language changes, edge-case rows), `isolation` (SDK vs ERP
 modal, side panel, dropdown, keyboard), `shells` (iframe and Activity shells), `detail` (record scope), `threads`
 (lifecycle, failures, second page, mentions), `d27-screens` (sign-off captures into `test-results/d27/`, Korean UI).
+
+`pnpm --filter @commenter/playground e2e:api` (`e2e-api/`, W3): the SDK against the real API. Needs Postgres
+(`pnpm --filter @commenter/api db:up`). Global setup builds the API, starts a test IAM (JWKS, key pair per run, `:3292`) and a
+fake Slack webhook (`:3293`), resets and seeds `commenter_pw_test` (`E2E_DATABASE_URL`, must end in `_test`) with the API's
+admin script, then starts the API on `:3291`; the playground runs on `:5189`. One worker; each test starts with no threads.

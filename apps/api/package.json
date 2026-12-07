@@ -1,0 +1,40 @@
+{
+  "name": "@commenter/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "prisma generate",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "typecheck": "prisma generate && tsc -p tsconfig.json",
+    "test": "prisma generate && vitest run --project unit",
+    "test:e2e": "prisma generate && vitest run --project e2e",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "db:up": "docker compose -f ../../docker-compose.yml up -d --wait",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "project:add": "node --env-file-if-exists=.env src/scripts/admin.ts project:add",
+    "member:add": "node --env-file-if-exists=.env src/scripts/admin.ts member:add",
+    "member:remove": "node --env-file-if-exists=.env src/scripts/admin.ts member:remove"
+  },
+  "dependencies": {
+    "@commenter/contracts": "workspace:*",
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "12.6.3",
+    "@nestjs/schedule": "12.0.4",
+    "@nestjs/throttler": "6.8.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "jose": "6.2.19",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.11",
+    "prisma": "7.10.1",
+    "vitest": "5.1.2"
+  }
+}

@@ -166,4 +166,21 @@ describe('메모리 저장소', () => {
     ;(big.target as { el: { text: string } }).el.text = 'x'.repeat(17_000)
     expect(await status(store.createThread(req('/orders', 'ok', { anchor: big })))).toBe(413)
   })
+
+  it('askedOutside: vendor만 켜고 끄며(client 403, 빈 요청 400), lastActivityAt은 그대로, 바뀔 때만 thread.updated(D22)', async () => {
+    const client = await as('m1')
+    const { thread } = await client.createThread(req('/a'))
+    expect(await status(client.updateThread(thread.id, { askedOutside: true }))).toBe(403)
+    expect(await status(client.updateThread(thread.id, {}))).toBe(400)
+    const vendor = await as('m3')
+    const events: [string, string | undefined][] = []
+    const off = vendor.subscribe((e, id) => events.push([e, id]))
+    const on = await vendor.updateThread(thread.id, { askedOutside: true })
+    expect(on).toMatchObject({ askedOutside: true, status: 'open', lastActivityAt: thread.lastActivityAt })
+    await vendor.updateThread(thread.id, { askedOutside: true })
+    expect(events).toEqual([['thread.updated', thread.id]])
+    expect((await vendor.updateThread(thread.id, { askedOutside: false })).askedOutside).toBe(false)
+    expect((await client.listThreads({})).items[0]!.askedOutside).toBe(false)
+    off()
+  })
 })

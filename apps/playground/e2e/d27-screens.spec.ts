@@ -193,6 +193,37 @@ test('toggle/dock (01), pins (02), pick (03, 04), list panel (05, 06)', async ({
   await snapAround(page, '06-list-all-filtered.png', [list])
 })
 
+test('asked outside SDK (12): vendor toggle + badge, client badge only, list row badge', async ({ page }) => {
+  await page.goto(PAGES)
+  await commentMode(page)
+  const root = pane(page)
+  const id = await addComment(page, await cell(root, '1', 'vendorName'), '납품처가 지난주와 다릅니다. 확인 부탁드립니다.')
+  await addComment(page, await cell(root, '2', 'status'), '상태 표기 확인 부탁드립니다.')
+  const frp = sdk(page, 'frp')
+
+  await as(page, 'm3')
+  await pin(page, id).click()
+  await expect(frp.getByTestId('commenter-comment')).toHaveCount(1)
+  await expect(sdk(page, 'frp-asked-outside')).toHaveAttribute('aria-pressed', 'false')
+  await sdk(page, 'frp-asked-outside').click()
+  await expect(sdk(page, 'frp-asked-outside')).toHaveAttribute('aria-pressed', 'true')
+  await expect(sdk(page, 'asked-outside')).toHaveText('SDK 밖에서 다시 물음')
+  await snapAround(page, '12-asked-outside-vendor.png', [frp])
+
+  await as(page, 'm1')
+  await pin(page, id).click()
+  await expect(sdk(page, 'asked-outside')).toBeVisible()
+  await expect(sdk(page, 'frp-asked-outside')).toHaveCount(0) // client: 배지만, 켜는 버튼 없음
+  await snapAround(page, '12-asked-outside-client.png', [frp])
+
+  await sdk(page, 'frp-close').click()
+  await sdk(page, 'list-open').click()
+  const list = sdk(page, 'list')
+  await expect(list.getByTestId('commenter-list-item')).toHaveCount(2)
+  await expect(sdk(page, 'list-asked-outside')).toHaveCount(1)
+  await snapAround(page, '12-asked-outside-list.png', [list])
+})
+
 test('scope chips on a detail-screen element (08)', async ({ page }) => {
   await page.goto(`/orders/${ORDER_A}`)
   await commentMode(page)

@@ -1,10 +1,12 @@
 import type { Anchor } from '@commenter/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createMemoryStore } from '../src/memory-store.ts'
+import { createMemoryStore, USER_KEY } from '../src/memory-store.ts'
 import { start } from '../src/sdk.tsx'
 import type { Store, ThreadItem } from '../src/store.ts'
 
 const opts = { project: 'f', tokenKey: 'accessToken' }
+/** 화면에 대상이 없는 앵커: 목록에 "찾을 수 없음"으로 나온다. */
+const gone: Anchor = { v: 1, screen: { key: '/' }, scope: 'screen', target: { kind: 'element', el: { tag: 'button', attrs: {}, path: [], sibling: 0, text: 'Gone' } }, offset: { x: 0.5, y: 0.5 } }
 const cleanups: (() => void)[] = []
 afterEach(() => {
   for (const fn of cleanups.splice(0)) fn()
@@ -211,5 +213,77 @@ describe('SDK 통합(메모리 저장소)', () => {
     await until(() => !$('commenter-pick-banner'))
     expect(shadow().querySelector('.root')!.className).toContain('comment')
   })
-})
 
+  it('멘션은 서버가 인정한 id(comment.mentions)만 구성원 이름으로 강조하고, 나머지 토큰은 평문이다(L4)', async () => {
+    const mem = createMemoryStore({ project: 'f' })
+    await mem.exchange()
+    await mem.createThread({ anchor: gone, context: { targetText: 'Gone' }, body: '확인 @[대표](m9) @[사칭](m3)', clientOpId: crypto.randomUUID() })
+    const { $ } = boot(mem)
+    click(await until(() => $('commenter-toggle')))
+    click(await until(() => $('commenter-list-item')))
+    const item = await until(() => $('commenter-comment'))
+    expect([...item.querySelectorAll('.mention')].map((e) => e.textContent)).toEqual(['@이도윤'])
+    expect(item.textContent).toContain('확인 @대표 @이도윤')
+  })
+
+  it('vendor는 FRP 머리에서 "SDK 밖에서 다시 물음"을 켜고 끄고, 켜면 FRP 머리·목록 행에 배지가 보인다(D22)', async () => {
+    localStorage.setItem(USER_KEY, 'm3')
+    const mem = createMemoryStore({ project: 'f' })
+    await mem.exchange()
+    await mem.createThread({ anchor: gone, context: { targetText: 'Gone' }, body: 'q', clientOpId: crypto.randomUUID() })
+    const { $ } = boot(mem)
+    click(await until(() => $('commenter-toggle')))
+    click(await until(() => $('commenter-list-item')))
+    const toggle = await until(() => $('commenter-frp-asked-outside'))
+    expect(toggle.textContent).toBe('SDK 밖에서 다시 물음')
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect($('commenter-asked-outside')).toBeNull()
+    click(toggle)
+    expect((await until(() => $('commenter-asked-outside'))).textContent).toBe('SDK 밖에서 다시 물음')
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    await until(() => $('commenter-list-asked-outside'))
+    click(toggle)
+    await until(() => !$('commenter-asked-outside') && !$('commenter-list-asked-outside'))
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('client에게는 켜는 버튼이 없고, 켜진 스레드의 배지는 보인다(D22)', async () => {
+    localStorage.setItem(USER_KEY, 'm3')
+    const vendor = createMemoryStore({ project: 'f' })
+    await vendor.exchange()
+    const { thread } = await vendor.createThread({ anchor: gone, context: { targetText: 'Gone' }, body: 'q', clientOpId: crypto.randomUUID() })
+    await vendor.updateThread(thread.id, { askedOutside: true })
+    localStorage.setItem(USER_KEY, 'm1')
+    const { $ } = boot()
+    click(await until(() => $('commenter-toggle')))
+    const row = await until(() => $('commenter-list-item'))
+    expect(row.querySelector('[data-testid="commenter-list-asked-outside"]')).not.toBeNull()
+    click(row)
+    await until(() => $('commenter-asked-outside'))
+    expect($('commenter-frp-asked-outside')).toBeNull()
+  })
+
+  it('열린 FRP 머리는 다른 vendor가 askedOutside를 바꾸면 저장소 이벤트로 따라 바뀐다(D22)', async () => {
+    localStorage.setItem(USER_KEY, 'm4')
+    const mem = createMemoryStore({ project: 'f' })
+    await mem.exchange()
+    const { thread } = await mem.createThread({ anchor: gone, context: { targetText: 'Gone' }, body: 'q', clientOpId: crypto.randomUUID() })
+    const { $ } = boot(mem)
+    click(await until(() => $('commenter-toggle')))
+    click(await until(() => $('commenter-list-item')))
+    const toggle = await until(() => $('commenter-frp-asked-outside'))
+    expect($('commenter-asked-outside')).toBeNull()
+    localStorage.setItem(USER_KEY, 'm3') // 다른 탭의 다른 vendor
+    const other = createMemoryStore({ project: 'f' })
+    await other.exchange()
+    const changed = (): boolean => window.dispatchEvent(new StorageEvent('storage', { key: 'commenter:mem:v1:f' }))
+    await other.updateThread(thread.id, { askedOutside: true })
+    changed()
+    await until(() => $('commenter-asked-outside'))
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    await other.updateThread(thread.id, { askedOutside: false })
+    changed()
+    await until(() => !$('commenter-asked-outside'))
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  })
+})

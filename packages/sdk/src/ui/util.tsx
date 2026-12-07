@@ -15,13 +15,19 @@ export type Env = {
   t: Strings
   /** 저장소 실패(StoreError)는 경고만, 그 밖의 예외는 오류 격리로 센다. */
   warn: (error: unknown) => void
+  /** 맵에 없는 구성원 id를 봤다: 구성원 목록을 다시 읽는다(App, 읽는 중이면 합친다). */
+  need: (ids: string[]) => void
 }
 
 export const EnvContext = createContext<Env>(null as unknown as Env)
 export const useEnv = (): Env => useContext(EnvContext)
 
-export const memberOf = (env: Env, id: string): Member =>
-  env.members.get(id) ?? { id, name: id, orgName: '?', role: 'client' }
+export function memberOf(env: Env, id: string): Member {
+  const m = env.members.get(id)
+  if (m) return m
+  env.need([id]) // 시작 뒤 처음 로그인한 구성원
+  return { id, name: id, orgName: '?', role: 'client' }
+}
 
 /** `YY.MM.DD HH:mm:ss`(Figma 댓글 항목). */
 export function fmtTime(iso: string): string {
@@ -45,13 +51,19 @@ export function Avatar({ member, size = 20 }: { member: Member; size?: number })
 /** 회사 배지: 글자는 orgName, 색은 역할(client 회색, vendor 파랑 그라디언트). */
 export const Badge = ({ member }: { member: Member }) => <span class={`badge ${member.role}`}>{member.orgName}</span>
 
-/** 평문 본문에서 멘션 토큰만 강조한다(HTML 없음). */
-export function Body({ text }: { text: string }) {
+/**
+ * 평문 본문(HTML 없음). 서버가 인정한 멘션(comment.mentions)만 구성원 이름으로 강조한다(L4).
+ * 그 밖의 토큰은 쓴 사람이 붙인 이름을 믿지 않고 `@이름` 평문으로 둔다.
+ */
+export function Body({ text, mentions }: { text: string; mentions: string[] }) {
+  const env = useEnv()
   const out: (string | preact.JSX.Element)[] = []
   let last = 0
   for (const m of text.matchAll(MENTION)) {
-    out.push(text.slice(last, m.index))
-    out.push(<span class="mention">@{m[1]}</span>)
+    const id = m[2]!
+    if (mentions.includes(id) && !env.members.has(id)) env.need([id])
+    const name = mentions.includes(id) ? env.members.get(id)?.name : undefined
+    out.push(text.slice(last, m.index), name ? <span class="mention">@{name}</span> : `@${m[1]}`)
     last = m.index + m[0].length
   }
   out.push(text.slice(last))

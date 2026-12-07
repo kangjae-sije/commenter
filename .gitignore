@@ -12,3 +12,8 @@ __screenshots__/
 
 # gstack
 .gstack
+
+# env (예시는 .env.example)
+.env
+.env.*
+!.env.example

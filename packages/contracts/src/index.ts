@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { ANCHOR_LIMITS } from './limits.ts'
+import { ANCHOR_LIMITS, SSE_EVENTS } from './limits.ts'
 
-export { ANCHOR_LIMITS, DEFAULT_KEEP_QUERY, DEFAULT_LANG_KEY } from './limits.ts'
+export { ANCHOR_LIMITS, DEFAULT_KEEP_QUERY, DEFAULT_LANG_KEY, SSE_EVENTS } from './limits.ts'
 
 const text = z.string().max(ANCHOR_LIMITS.text)
 const hmacHex = z.string().regex(/^[0-9a-f]{16}$/)
@@ -82,8 +82,9 @@ export const ScreenContextSchema = z.object({
 })
 export const ThreadQueryRequestSchema = z.array(ScreenContextSchema).min(1).max(5)
 
-export const ExchangeRequestSchema = z.object({ project: z.string().min(1) })
-export const ExchangeResponseSchema = z.object({ token: z.string(), hmacKey: z.string() })
+export const ExchangeRequestSchema = z.object({ project: z.string().min(1).max(40) })
+/** token은 commenter JWT(1시간, Authorization: Bearer로 /v1 전체에 쓴다), userId는 현재 사용자. */
+export const ExchangeResponseSchema = z.object({ token: z.string(), hmacKey: z.string(), userId: z.string() })
 
 export const CommentKindSchema = z.enum(['text', 'confirmed', 'reopened'])
 export const ThreadStatusSchema = z.enum(['open', 'resolved'])
@@ -119,6 +120,8 @@ export const ThreadSchema = z.object({
   lastActivityAt: z.iso.datetime(),
   commentCount: z.number().int().min(0),
   unread: z.boolean(),
+  /** 첫 text 댓글 본문 앞 80자(핀 aria-label, 목록). 지워졌으면 빈 문자열. */
+  preview: z.string(),
 })
 
 export const CreateThreadRequestSchema = z.object({
@@ -130,9 +133,38 @@ export const CreateThreadRequestSchema = z.object({
 })
 export const CreateCommentRequestSchema = z.object({ body, clientOpId: z.uuid() })
 export const UpdateCommentRequestSchema = z.object({ body })
-export const UpdateThreadRequestSchema = z.object({ status: ThreadStatusSchema })
+/** status: 확정·재개(구성원 누구나, D26). askedOutside: vendor만(D22), client가 보내면 403. */
+export const UpdateThreadRequestSchema = z
+  .object({ status: ThreadStatusSchema.optional(), askedOutside: z.boolean().optional() })
+  .refine((r) => r.status !== undefined || r.askedOutside !== undefined, 'empty update')
 
-export const SSE_EVENTS = ['thread.created', 'thread.updated', 'comment.created'] as const
+/** GET /threads 쿼리. cursor는 직전 응답의 next를 그대로 보낸다(불투명 문자열). */
+export const ThreadListQuerySchema = z.object({
+  status: ThreadStatusSchema.optional(),
+  mine: z.stringbool().optional(),
+  cursor: z.string().max(200).optional(),
+})
+/** GET /threads 응답. 최근 활동순 50개씩, next가 없으면 마지막 페이지. */
+export const ThreadListResponseSchema = z.object({ items: z.array(ThreadSchema), next: z.string().optional() })
+/** POST /threads 응답. 같은 clientOpId면 처음 만든 스레드·댓글. */
+export const CreateThreadResponseSchema = z.object({ thread: ThreadSchema, comment: CommentSchema })
+/** GET /threads/:id/comments 응답. lastReadAt은 새 댓글 배경용 내 읽음 시각(없으면 한 번도 안 읽음). */
+export const CommentListResponseSchema = z.object({ comments: z.array(CommentSchema), lastReadAt: z.iso.datetime().optional() })
+export const UnreadCountResponseSchema = z.object({ count: z.number().int().min(0) })
+
+export const MemberRoleSchema = z.enum(['client', 'vendor'])
+/** GET /members?q= 항목. 첫 교환을 마친 구성원만. orgName은 회사 배지 글자. */
+export const MemberSchema = z.object({ id: z.string(), name: z.string(), orgName: z.string(), role: MemberRoleSchema })
+export const MembersQuerySchema = z.object({ q: z.string().max(80).optional() })
+
+export const SseEventDataSchema = z.object({ threadId: z.string() })
+/** 오류 응답 본문(Nest 기본 형식). 400 검증 실패는 issues에 zod 오류 목록. */
+export const ErrorResponseSchema = z.object({
+  statusCode: z.number().int(),
+  message: z.string(),
+  error: z.string().optional(),
+  issues: z.array(z.object({ path: z.array(z.union([z.string(), z.number()])), message: z.string() })).optional(),
+})
 
 export type ScreenContext = z.infer<typeof ScreenContextSchema>
 export type ExchangeRequest = z.infer<typeof ExchangeRequestSchema>
@@ -141,6 +173,17 @@ export type Comment = z.infer<typeof CommentSchema>
 export type Thread = z.infer<typeof ThreadSchema>
 export type CreateThreadRequest = z.infer<typeof CreateThreadRequestSchema>
 export type CreateCommentRequest = z.infer<typeof CreateCommentRequestSchema>
+export type UpdateCommentRequest = z.infer<typeof UpdateCommentRequestSchema>
+export type UpdateThreadRequest = z.infer<typeof UpdateThreadRequestSchema>
+export type ThreadListQuery = z.infer<typeof ThreadListQuerySchema>
+export type ThreadListResponse = z.infer<typeof ThreadListResponseSchema>
+export type CreateThreadResponse = z.infer<typeof CreateThreadResponseSchema>
+export type CommentListResponse = z.infer<typeof CommentListResponseSchema>
+export type UnreadCountResponse = z.infer<typeof UnreadCountResponseSchema>
+export type MemberRole = z.infer<typeof MemberRoleSchema>
+export type Member = z.infer<typeof MemberSchema>
+export type SseEventData = z.infer<typeof SseEventDataSchema>
+export type ErrorResponse = z.infer<typeof ErrorResponseSchema>
 export type SseEvent = (typeof SSE_EVENTS)[number]
 
 /** `Commenter.init` 옵션(고객사 쪽 설치). */

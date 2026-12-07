@@ -28,18 +28,25 @@ options.vnode = (vnode) => {
   prevVnode?.(vnode)
 }
 
-function Root({ env, langKey }: { env: Omit<Env, 't'>; langKey: string }) {
+function Root({ env, langKey }: { env: Omit<Env, 't' | 'need'>; langKey: string }) {
   const [error] = useErrorBoundary(env.guard.report)
   return error ? null : <App env={env} langKey={langKey} />
 }
 
 /**
  * SDK 인스턴스 하나를 띄운다: Shadow DOM 호스트, 이벤트 격리, 저장소, 엔진, UI. 돌려준 함수로 모두 뗀다.
- * store는 테스트·W3에서 바꿔 끼운다(기본은 W2 메모리 저장소).
+ * store는 테스트·API 모드에서 바꿔 끼운다(기본은 메모리 저장소). 교환이 실패하면 UI 없이 onFail을 부른다.
  */
-export function start(opts: InitOptions, store: Store = createMemoryStore({ project: opts.project })): () => void {
+export function start(
+  opts: InitOptions,
+  store: Store = createMemoryStore({ project: opts.project }),
+  onFail?: (error: unknown) => void,
+): () => void {
   const cleanup: (() => void)[] = []
+  // 뗀 뒤에 도착한 교환·구성원 응답으로 UI·SSE를 다시 만들지 않는다(L3: 로그아웃 → 같은 sub로 재로그인)
+  let dead = false
   const destroy = (): void => {
+    dead = true
     for (const fn of cleanup.splice(0).reverse()) {
       try {
         fn()
@@ -69,8 +76,9 @@ export function start(opts: InitOptions, store: Store = createMemoryStore({ proj
     store
       .exchange()
       .then(async ({ userId, hmacKey }) => {
+        if (dead) return
         const list = await store.members('')
-        if (guard.disabled) return
+        if (dead) return
         const members = new Map(list.map((m) => [m.id, m]))
         const me = members.get(userId) ?? { id: userId, name: userId, orgName: '?', role: 'client' as const }
         const engine = createAnchorEngine({
@@ -86,8 +94,10 @@ export function start(opts: InitOptions, store: Store = createMemoryStore({ proj
         guard.run(() => render(<Root env={{ store, engine, me, members, guard, warn }} langKey={opts.langKey ?? DEFAULT_LANG_KEY} />, mount), undefined)
       })
       .catch((e) => {
+        if (dead) return
         // 구성원이 아니거나(403) 토큰이 없으면 UI를 그리지 않는다(문서 "인증" 4)
         console.warn('[commenter] not started', e)
+        onFail?.(e)
       })
   }, undefined)
   return destroy

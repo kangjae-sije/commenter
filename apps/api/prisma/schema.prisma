@@ -1,0 +1,140 @@
+// 설계 문서 "데이터 모델 (Prisma)" 절. 연결 URL은 prisma.config.ts(DATABASE_URL).
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MemberRole {
+  client
+  vendor
+}
+
+enum AnchorScope {
+  screen
+  record
+}
+
+enum ThreadStatus {
+  open
+  resolved
+}
+
+enum CommentKind {
+  text
+  confirmed
+  reopened
+}
+
+model Project {
+  id              String          @id @default(uuid())
+  key             String          @unique
+  name            String
+  slackWebhookUrl String?
+  retentionDays   Int             @default(180)
+  createdAt       DateTime        @default(now())
+  origins         ProjectOrigin[]
+  members         ProjectMember[]
+  threads         Thread[]
+}
+
+/// env는 dev·test·demo·prod 같은 자유 문자열.
+model ProjectOrigin {
+  id         String  @id @default(uuid())
+  projectId  String
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  origin     String  @unique
+  env        String
+  iamIssuer  String
+  iamJwksUrl String
+
+  @@index([projectId])
+}
+
+model User {
+  id          String          @id @default(uuid())
+  issuer      String
+  sub         String
+  name        String
+  loginId     String
+  lastSeenAt  DateTime        @default(now())
+  memberships ProjectMember[]
+
+  @@unique([issuer, sub])
+}
+
+/// 관리 스크립트(member:add)로 미리 등록하고 첫 교환 때 userId를 채운다. envs에 없는 환경으로 교환하면 403.
+model ProjectMember {
+  projectId String
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issuer    String
+  loginId   String
+  role      MemberRole
+  orgName   String
+  envs      String[]
+  userId    String?
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  addedAt   DateTime   @default(now())
+
+  @@id([projectId, issuer, loginId])
+  @@index([projectId, userId])
+}
+
+model Thread {
+  id             String       @id @default(uuid())
+  projectId      String
+  project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  env            String
+  screenKey      String
+  screenTitle    String?
+  scope          AnchorScope
+  recordKey      String?
+  anchor         Json
+  context        Json
+  status         ThreadStatus @default(open)
+  /// vendor가 "SDK 밖으로 다시 물음" 표시(D22).
+  askedOutside   Boolean      @default(false)
+  createdById    String
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  lastActivityAt DateTime     @default(now())
+  comments       Comment[]
+  reads          ThreadRead[]
+
+  @@index([projectId, env, screenKey])
+  @@index([projectId, env, lastActivityAt])
+}
+
+/// 확정·재개는 kind가 다른 타임라인 항목. 삭제는 body·mentions를 비우고 deletedAt만 남긴다(D14).
+model Comment {
+  id         String      @id @default(uuid())
+  threadId   String
+  thread     Thread      @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  authorId   String
+  kind       CommentKind
+  body       String      @default("") @db.VarChar(5000)
+  mentions   String[]
+  clientOpId String?
+  createdAt  DateTime    @default(now())
+  editedAt   DateTime?
+  deletedAt  DateTime?
+
+  @@unique([authorId, clientOpId])
+  @@index([threadId, authorId])
+  @@index([mentions], type: Gin)
+}
+
+model ThreadRead {
+  userId     String
+  threadId   String
+  thread     Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  lastReadAt DateTime
+
+  @@id([userId, threadId])
+}

@@ -1,0 +1,20 @@
+# 로컬 개발·API e2e용 Postgres. 호스트 포트는 기본 5432와 겹치지 않게 54329.
+services:
+  postgres:
+    image: postgres:17
+    ports:
+      - '127.0.0.1:54329:5432' # 이 컴퓨터에서만 접속
+    environment:
+      POSTGRES_USER: commenter
+      POSTGRES_PASSWORD: commenter
+      POSTGRES_DB: commenter
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U commenter -d commenter']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

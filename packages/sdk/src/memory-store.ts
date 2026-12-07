@@ -9,7 +9,7 @@ export const USER_KEY = 'commenter:mem:user'
 const PAGE = 50
 const HMAC_KEY = 'w2-memory-hmac-key'
 
-type StoredThread = Omit<Thread, 'commentCount' | 'unread'>
+type StoredThread = Omit<Thread, 'commentCount' | 'unread' | 'preview'>
 type Db = { threads: StoredThread[]; comments: Comment[]; reads: Record<string, Record<string, string>> }
 
 export type MemoryStoreOptions = { project: string; storage?: Storage; win?: Window }
@@ -197,21 +197,31 @@ export function createMemoryStore(options: MemoryStoreOptions): Store {
       return { thread: result.thread, comment: result.comment }
     },
 
-    async updateThread(id, { status }) {
+    async updateThread(id, { status, askedOutside }) {
+      if (!status && askedOutside === undefined) throw new StoreError(400)
       const result = write((db, uid) => {
         const t = thread(db, id)
-        if (t.status === status) return { item: view(db, t, uid), changed: false }
-        const c = addComment(db, id, uid, status === 'resolved' ? 'confirmed' : 'reopened', '')
-        t.status = status
-        if (status === 'resolved') {
-          t.resolvedById = uid
-          t.resolvedAt = c.createdAt
-        } else {
-          delete t.resolvedById
-          delete t.resolvedAt
+        if (askedOutside !== undefined && members.find((m) => m.id === uid)?.role !== 'vendor') throw new StoreError(403) // D22
+        let changed = false
+        if (status && t.status !== status) {
+          const c = addComment(db, id, uid, status === 'resolved' ? 'confirmed' : 'reopened', '')
+          t.status = status
+          if (status === 'resolved') {
+            t.resolvedById = uid
+            t.resolvedAt = c.createdAt
+          } else {
+            delete t.resolvedById
+            delete t.resolvedAt
+          }
+          touch(db, t, uid, c.createdAt)
+          changed = true
         }
-        touch(db, t, uid, c.createdAt)
-        return { item: view(db, t, uid), changed: true }
+        // 표시만 바꾼다: API처럼 lastActivityAt(안 읽음)은 그대로
+        if (askedOutside !== undefined && t.askedOutside !== askedOutside) {
+          t.askedOutside = askedOutside
+          changed = true
+        }
+        return { item: view(db, t, uid), changed }
       })
       if (result.changed) emit('thread.updated', id)
       return result.item

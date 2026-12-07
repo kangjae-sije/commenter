@@ -46,6 +46,7 @@ const ko = {
   commentsCount: '댓글',
   pinLabel: '댓글: ',
   noMembers: '일치하는 구성원이 없습니다.',
+  askedOutside: 'SDK 밖에서 다시 물음',
   status: {
     found: '찾음',
     degraded: '근처에 표시',
@@ -104,6 +105,7 @@ const en: Strings = {
   commentsCount: 'comments',
   pinLabel: 'Comment: ',
   noMembers: 'No matching members.',
+  askedOutside: 'Asked outside SDK',
   status: {
     found: 'Found',
     degraded: 'Shown nearby',

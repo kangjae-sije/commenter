@@ -158,6 +158,11 @@ function Row({ th, status, onClick }: { th: ThreadItem; status?: Group; onClick:
           <span class="name">{author.name}</span>
           <Badge member={author} />
           {th.status === 'resolved' && <span class="tag">{t.confirmed}</span>}
+          {th.askedOutside && (
+            <span class="tag outside" data-testid="commenter-list-asked-outside">
+              {t.askedOutside}
+            </span>
+          )}
           {th.unread && <span class="dot" aria-label={t.unreadLabel} />}
         </span>
         <span class="preview">{plainMentions(th.preview)}</span>

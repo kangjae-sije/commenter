@@ -304,6 +304,15 @@ img {
   justify-content: space-between;
   gap: 8px;
 }
+.frp-head {
+  flex-wrap: wrap; /* vendor 표시 버튼·배지가 붙으면 좁은 패널에서 버튼 줄이 아래로 */
+}
+.frp-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .frp-title {
   margin: 0;
   font-size: 20px;
@@ -314,6 +323,7 @@ img {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
 }
 .frp-actions .btn {
   padding: 4px 10px;
@@ -748,6 +758,13 @@ time {
   color: var(--c-blue);
   font-size: 12px;
   font-weight: 500;
+}
+/* SDK 밖에서 다시 물음(D22): 확정 태그와 같은 모양, 회사 배지(client)와 같은 중립색 */
+.tag.outside {
+  flex-shrink: 0;
+  background: var(--c-gray-150);
+  color: var(--c-gray-700);
+  white-space: nowrap;
 }
 .dot {
   width: 8px;

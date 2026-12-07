@@ -1,39 +1,41 @@
 import type {
   Comment,
+  CommentListResponse,
   CreateCommentRequest,
   CreateThreadRequest,
+  CreateThreadResponse,
+  Member,
   ScreenContext,
   SseEvent,
   Thread,
+  ThreadListResponse,
+  UpdateThreadRequest,
 } from '@commenter/contracts'
 
-export type Member = { id: string; name: string; orgName: string; role: 'client' | 'vendor' }
+export type { Member }
 
-/**
- * 스레드 + 첫 댓글 앞부분(핀 aria-label "댓글: 작성자, 본문 앞부분"과 목록에 쓴다).
- * contracts의 ThreadSchema에는 없다: W3에서 API 응답에 넣을지 정해야 한다.
- */
-export type ThreadItem = Thread & { preview: string }
+/** API의 Thread 그대로. preview(첫 댓글 앞 80자)는 핀 aria-label "댓글: 작성자, 본문 앞부분"과 목록에 쓴다. */
+export type ThreadItem = Thread
 
 export type ListFilter = { status?: 'open' | 'resolved'; mine?: boolean; cursor?: string }
 
 /**
- * API 표(/v1)를 그대로 옮긴 데이터 경계. W2는 메모리 구현, W3는 fetch 구현으로 바꾼다.
+ * API 표(/v1)를 그대로 옮긴 데이터 경계. apiUrl이 없으면 메모리 구현(memory-store), 있으면 fetch 구현(api-store).
  * 실패는 StoreError(status 0 = 네트워크)로 던진다.
  */
 export interface Store {
-  /** POST /auth/exchange. W3에서 ERP 토큰 → commenter 토큰 교환(T4)이 여기 들어간다. */
+  /** POST /auth/exchange: ERP 토큰 → commenter 토큰 + HMAC 키(T4). */
   exchange(): Promise<{ userId: string; hmacKey: string }>
   /** POST /threads/query (최대 5개). */
   queryThreads(contexts: ScreenContext[]): Promise<ThreadItem[]>
   /** GET /threads?status=&mine=&cursor= */
-  listThreads(filter: ListFilter): Promise<{ items: ThreadItem[]; next?: string }>
+  listThreads(filter: ListFilter): Promise<ThreadListResponse>
   /** POST /threads. 같은 clientOpId면 처음 만든 것을 돌려준다. */
-  createThread(req: CreateThreadRequest): Promise<{ thread: ThreadItem; comment: Comment }>
-  /** PATCH /threads/:id (확정·재개, 구성원 누구나 D26). */
-  updateThread(id: string, req: { status: Thread['status'] }): Promise<ThreadItem>
-  /** GET /threads/:id/comments. lastReadAt은 새 댓글 배경(new_BG)용으로 contracts에 없는 값이다. */
-  listComments(threadId: string): Promise<{ comments: Comment[]; lastReadAt?: string }>
+  createThread(req: CreateThreadRequest): Promise<CreateThreadResponse>
+  /** PATCH /threads/:id. status: 확정·재개(구성원 누구나, D26). askedOutside: vendor만(D22), client면 403. */
+  updateThread(id: string, req: UpdateThreadRequest): Promise<ThreadItem>
+  /** GET /threads/:id/comments. lastReadAt은 새 댓글 배경(new_BG)용 내 읽음 시각. */
+  listComments(threadId: string): Promise<CommentListResponse>
   /** POST /threads/:id/comments. 확정된 스레드면 409. */
   createComment(threadId: string, req: CreateCommentRequest): Promise<Comment>
   /** PATCH /comments/:id (작성자만). */

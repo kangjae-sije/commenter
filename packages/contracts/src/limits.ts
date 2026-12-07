@@ -11,3 +11,9 @@ export const ANCHOR_LIMITS = {
 
 export const DEFAULT_KEEP_QUERY = ['tab', 'view', 'category', 'tabStatus']
 export const DEFAULT_LANG_KEY = 'i18nextLng'
+
+/**
+ * GET /v1/events 이벤트 이름. 메시지는 `event: <이름>\ndata: {"threadId":"..."}\n\n`(data는 SseEventData).
+ * 하트비트는 25초마다 주석 줄 `: ping\n\n`이고 SDK 파서는 무시한다.
+ */
+export const SSE_EVENTS = ['thread.created', 'thread.updated', 'comment.created'] as const

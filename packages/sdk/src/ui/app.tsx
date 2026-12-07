@@ -16,7 +16,7 @@ const ctxKey = (c: ScreenContext): string => `${c.screenKey}\u0000${c.recordId ?
 const inContext = (th: ThreadItem, c: ScreenContext): boolean =>
   th.screenKey === c.screenKey && (!th.recordKey || th.recordKey === c.recordId)
 
-export function App({ env, langKey }: { env: Omit<Env, 't'>; langKey: string }) {
+export function App({ env, langKey }: { env: Omit<Env, 't' | 'need'>; langKey: string }) {
   const { store, engine, warn } = env
   const t = stringsFor(langKey)
   const [mode, setMode] = useState<Mode>('off')
@@ -28,6 +28,8 @@ export function App({ env, langKey }: { env: Omit<Env, 't'>; langKey: string }) 
   const [hover, setHover] = useState<PickResult | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
+  const [, setMembersSeen] = useState(0)
+  const lookup = useRef({ busy: false, asked: new Set<string>(), queue: new Set<string>() })
   // 스레드 캐시: 최근 50개 (화면 키, recordId)(문서 "변경 처리" 1~2단계)
   const cache = useMemo(() => createLru<ThreadItem[]>(CACHE_SIZE), [])
   const screens = useRef<ScreensEvent | null>(null)
@@ -35,6 +37,31 @@ export function App({ env, langKey }: { env: Omit<Env, 't'>; langKey: string }) 
   const pickBack = useRef<HTMLElement | null>(null)
   const listBack = useRef<HTMLElement | null>(null)
   const refresh = (): void => setVersion((v) => v + 1)
+
+  /**
+   * 구성원 맵은 시작 때 한 번 읽는다. 맵에 없는 작성자·멘션 id(시작 뒤 처음 로그인한 구성원)가 보일 때만 다시 읽는다.
+   * 읽는 동안 들어온 id는 끝난 뒤 한 번에, 한 번 물어본 id는 다시 묻지 않는다(탈퇴한 구성원으로 요청이 반복되지 않게).
+   */
+  function need(ids: string[]): void {
+    const l = lookup.current
+    for (const id of ids) if (!l.asked.has(id)) l.queue.add(id)
+    for (const id of l.queue) if (env.members.has(id)) l.queue.delete(id)
+    if (l.busy || !l.queue.size) return
+    l.busy = true
+    for (const id of l.queue) l.asked.add(id)
+    l.queue.clear()
+    store
+      .members('')
+      .then((list) => {
+        for (const m of list) env.members.set(m.id, m)
+        setMembersSeen((n) => n + 1)
+      })
+      .catch(warn)
+      .finally(() => {
+        l.busy = false
+        need([])
+      })
+  }
 
   /** 보이는 화면 컨텍스트의 스레드를 모아 엔진에 넘긴다. 응답이 왔을 때 화면이 바뀌었으면 버린다. */
   async function load(ev: ScreensEvent, fresh: boolean): Promise<void> {
@@ -154,7 +181,7 @@ export function App({ env, langKey }: { env: Omit<Env, 't'>; langKey: string }) 
     openFrp({ kind: 'thread', thread: th }, { x: innerWidth - 360 - 32, y: 96 }, deepActive())
   }
 
-  const envValue: Env = { ...env, t }
+  const envValue: Env = { ...env, t, need }
   return (
     <EnvContext.Provider value={envValue}>
       <div

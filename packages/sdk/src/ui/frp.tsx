@@ -51,6 +51,7 @@ export function Frp({ target, box, version, flash, onBox, onClose, onCreated, on
   const [highlight, setHighlight] = useState<ReadonlySet<string>>(new Set())
   const [scope, setScope] = useState<'screen' | 'record'>('screen')
   const [error, setError] = useState(false)
+  const [asked, setAsked] = useState(target.kind === 'thread' && target.thread.askedOutside)
   const thread = target.kind === 'thread' ? target.thread : undefined
   const lastSystem = comments.findLast((c) => c.kind !== 'text')
   const resolved = lastSystem ? lastSystem.kind === 'confirmed' : thread?.status === 'resolved'
@@ -84,6 +85,23 @@ export function Frp({ target, box, version, flash, onBox, onClose, onCreated, on
     }
   }, [thread?.id, version])
 
+  // 열려 있는 동안 다른 vendor가 바꾼 askedOutside(D22): 저장소 이벤트마다 이 스레드의 화면 컨텍스트를 다시 조회한다(단건 조회 API 없음)
+  const openedAt = useRef(version)
+  useEffect(() => {
+    if (!thread || version === openedAt.current) return
+    let live = true
+    store
+      .queryThreads([{ screenKey: thread.screenKey, ...(thread.recordKey ? { recordId: thread.recordKey } : {}) }])
+      .then((list) => {
+        const th = list.find((x) => x.id === thread.id)
+        if (live && th) setAsked(th.askedOutside)
+      })
+      .catch(env.warn)
+    return () => {
+      live = false
+    }
+  }, [version])
+
   useLayoutEffect(() => {
     const el = timeline.current
     if (el) el.scrollTop = el.scrollHeight
@@ -108,6 +126,19 @@ export function Frp({ target, box, version, flash, onBox, onClose, onCreated, on
     op.current = undefined
     glow([c.id], 3000)
     onRefresh() // 저장소 이벤트를 기다리지 않고 다시 불러온다(응답 유실 뒤 다시 시도는 이벤트 없이 기존 댓글을 돌려준다)
+  }
+
+  /** vendor만: 개발사가 SDK 밖(메신저·캡처)으로 다시 물었다는 표시(D22, 시범 판정 지표). */
+  function toggleAsked(): void {
+    if (!thread) return
+    setError(false)
+    store.updateThread(thread.id, { askedOutside: !asked }).then(
+      (th) => setAsked(th.askedOutside),
+      (e) => {
+        setError(true)
+        env.warn(e)
+      },
+    )
   }
 
   function setStatus(status: 'open' | 'resolved'): void {
@@ -180,8 +211,20 @@ export function Frp({ target, box, version, flash, onBox, onClose, onCreated, on
       </button>
       <div class="frp-main">
         <header class="frp-head">
-          <h2 class="frp-title">{t.title}</h2>
+          <div class="frp-title-row">
+            <h2 class="frp-title">{t.title}</h2>
+            {asked && (
+              <span class="tag outside" data-testid="commenter-asked-outside">
+                {t.askedOutside}
+              </span>
+            )}
+          </div>
           <div class="frp-actions">
+            {thread && me.role === 'vendor' && (
+              <button type="button" class="chip" aria-pressed={asked} data-testid="commenter-frp-asked-outside" onClick={toggleAsked}>
+                {t.askedOutside}
+              </button>
+            )}
             {thread &&
               (resolved ? (
                 <button type="button" class="btn" data-testid="commenter-frp-reopen" onClick={() => setStatus('open')}>
@@ -355,7 +398,7 @@ function Item({ c, highlight, locked }: { c: Comment; highlight: boolean; locked
           />
         ) : (
           <p>
-            <Body text={c.body} />
+            <Body text={c.body} mentions={c.mentions} />
             {c.editedAt && <span class="edited"> {t.edited}</span>}
           </p>
         )}

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Mock ERP playground</title>
-    <!-- SDK stand-in (W2 replaces this with the real one-tag install). ?sdk=0 disables; ?delayTop=1 delays only the top document. -->
+    <!-- SDK stand-in (W2 replaces this with the real one-tag install). ?sdk=0 disables; ?delayTop=1 delays only the top document; ?apiUrl= switches the SDK to the real API. -->
     <script>
       (function () {
         var q = new URLSearchParams(location.search);
@@ -20,6 +20,7 @@
             if (!window.Commenter) return;
             var o = { project: q.get('project') || (f ? 'f' : 'gt'), tokenKey: 'accessToken' };
             if (!f) o.shellSelector = '[data-shell-nav]';
+            if (q.get('apiUrl')) o.apiUrl = q.get('apiUrl');
             window.Commenter.init(o);
           };
           document.head.appendChild(s);
